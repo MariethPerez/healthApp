@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Health Event Service</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: Arial, sans-serif;
+            background: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            background: white;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 600px;
+        }
+
+        h1 {
+            color: #232f3e;
+            margin-bottom: 8px;
+            font-size: 24px;
+        }
+
+        p {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        button {
+            background: #ff9900;
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            width: 100%;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+
+        button:hover { background: #e68900; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+
+        .response-box {
+            margin-top: 24px;
+            padding: 20px;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .response-box.success {
+            background: #f0fff4;
+            border: 1px solid #68d391;
+        }
+
+        .response-box.error {
+            background: #fff5f5;
+            border: 1px solid #fc8181;
+        }
+
+        .response-label {
+            font-size: 12px;
+            font-weight: bold;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+            color: #555;
+        }
+
+        pre {
+            font-size: 13px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            color: #2d3748;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .status-200 { background: #c6f6d5; color: #276749; }
+        .status-error { background: #fed7d7; color: #9b2c2c; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Health Event Service</h1>
+        <p>AWS Serverless Backend</p>
+
+        <button id="healthBtn" onclick="checkHealth()">
+            Check Health Status
+        </button>
+
+        <div class="response-box" id="responseBox">
+            <div class="response-label">API Response</div>
+            <span class="status-badge" id="statusBadge"></span>
+            <pre id="responseContent"></pre>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'https://k32bf9uyg4.execute-api.us-east-1.amazonaws.com/dev';
+
+        async function checkHealth() {
+            const btn = document.getElementById('healthBtn');
+            const box = document.getElementById('responseBox');
+            const content = document.getElementById('responseContent');
+            const badge = document.getElementById('statusBadge');
+
+            btn.disabled = true;
+            btn.textContent = 'Loading...';
+            box.style.display = 'none';
+
+            try {
+                const response = await fetch(`${API_URL}/health`);
+                const data = await response.json();
+
+                // Show successful response
+                box.className = 'response-box success';
+                badge.className = 'status-badge status-200';
+                badge.textContent = '200 OK';
+                content.textContent = JSON.stringify(data, null, 2);
+
+            } catch (error) {
+                // Show error
+                box.className = 'response-box error';
+                badge.className = 'status-badge status-error';
+                badge.textContent = 'Error';
+                content.textContent = `Error: ${error.message}\n\nVerify that your API is deployed correctly.`;
+            }
+
+            box.style.display = 'block';
+            btn.disabled = false;
+            btn.textContent = 'Check Health Status';
+        }
+    </script>
+</body>
+</html>

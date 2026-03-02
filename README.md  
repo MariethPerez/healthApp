@@ -1,0 +1,320 @@
+# Application Health & Event Service
+## AWS Serverless Backend
+
+---
+
+| Field | Details |
+|---|---|
+| **Student Name** | Marieth Perez Zevallos |
+| **Student ID** | 9016702|
+| **Environment** | dev |
+| **AWS Region** | us-east-1 |glow README.md
+
+
+---
+
+## Architecture Overview
+
+---
+
+```mermaid
+flowchart TD
+    A["🌐 Client Browser"] -->|HTTPS Request| B
+
+    AMP["🖥️ AWS Amplify
+    health-event-frontend
+    index.html"] -->|calls GET /health| B
+
+    B["🔀 Amazon API Gateway
+    health-event-api
+    REST API - Stage: dev"]
+
+    B -->|GET /health
+    Lambda Proxy| C
+    B -->|POST /event
+    Lambda Proxy| C
+
+    C["⚡ AWS Lambda
+    health-event-function
+    Python 3.12"]
+
+    C -->|200 OK - health info| B
+    C -->|200 OK / 400 Error| B
+    C -->|Structured JSON Logs| E
+
+    F["⏰ Amazon EventBridge
+    heartbeat-every-5-minutes
+    rate(5 minutes)"] -->|Triggers every 5 min| G
+
+    G["⚡ AWS Lambda
+    heartbeat-function
+    Python 3.12"] -->|Heartbeat + Duration Logs| E
+
+    E["📊 Amazon CloudWatch Logs
+    /aws/lambda/health-event-function
+    /aws/lambda/heartbeat-function"]
+
+    IAM["🔐 AWS IAM
+    health-event-service-lambda-role
+    Least Privilege Policy"] -.->|secures| C
+    IAM -.->|secures| G
+
+    style A fill:#232f3e,color:#fff,stroke:#232f3e
+    style AMP fill:#e65c00,color:#fff,stroke:#e65c00
+    style B fill:#8c4fff,color:#fff,stroke:#8c4fff
+    style C fill:#f90,color:#fff,stroke:#f90
+    style F fill:#e65c00,color:#fff,stroke:#e65c00
+    style G fill:#f90,color:#fff,stroke:#f90
+    style E fill:#e05243,color:#fff,stroke:#e05243
+    style IAM fill:#dd344c,color:#fff,stroke:#dd344c
+```
+
+---
+
+## AWS Services Used
+
+| Service | Purpose |
+|---|---|
+| **Amazon API Gateway** | Exposes REST endpoints GET /health and POST /event |
+| **AWS Lambda** | Serverless compute — runs backend logic on demand |
+| **Amazon EventBridge** | Scheduled rule that triggers heartbeat every 5 minutes |
+| **AWS IAM** | Custom execution role with least privilege permissions |
+| **Amazon CloudWatch** | Collects and stores structured JSON logs from Lambda |
+| **AWS Amplify** | Hosts the frontend (Bonus) |
+
+---
+
+## Why Serverless Architecture
+
+Serverless architecture provides advantages such as cost efficiency and ease of management. AWS Lambda only consumes resources when the function is executed, which makes it suitable for services like health checks and event logging.
+
+There is no need to manage servers, since AWS handles the underlying infrastructure automatically. Serverless services also scale automatically based on traffic and provide high availability by default.
+
+Using AWS services such as API Gateway, Lambda, and EventBridge allows the implementation of backend functionality in a simple and efficient way, without managing servers or complex infrastructure.
+
+---
+
+## How IAM Secures Lambda Execution
+
+IAM (Identity and Access Management) is the security layer that controls controls what AWS resources each Lambda function is allowed to access.
+Each Lambda uses a custom execution role instead of broad managed policies such as AdministratorAccess.
+
+The roles follow the least privilege principle, granting only the permissions required to write logs to CloudWatch and, when needed, send events to EventBridge.
+
+This limits the impact of potential security issues, since the Lambda functions cannot access other AWS services such as S3, DynamoDB, or EC2.
+CloudWatch permissions are restricted to the application’s own log groups, preventing access to logs from other resources.
+
+---
+
+## How Automatic Scaling Works
+
+AWS Lambda automatically scales based on the number of incoming requests. Each request is handled by a separate execution environment, allowing multiple requests to be processed at the same time.
+
+Lambda manages scaling without any manual configuration, automatically increasing or decreasing capacity as needed. Existing execution environments may be reused to improve performance, while new ones are created when necessary.
+
+In addition, the heartbeat function is triggered on a fixed schedule by EventBridge, ensuring periodic execution regardless of user traffic. AWS also enforces regional concurrency limits, which can be increased if higher capacity is required.
+
+---
+
+## What Changes Would Be Required for Production
+
+To move this service to a production environment, additional security, reliability, and monitoring measures would be required. This includes restricting CORS to specific domains, enabling authentication, and adding protections such as AWS WAF and audit logging.
+
+For reliability and performance, CloudWatch alarms, dead letter queues, caching, and concurrency controls should be configured. Lambda memory and concurrency settings would be adjusted based on load testing results.
+
+Production monitoring would require dashboards, alerts, and log analysis tools. Cost controls such as budgets and resource tagging should also be implemented.
+
+Finally, a CI/CD pipeline and infrastructure as code tools would be used to automate deployments and manage separate environments.
+
+---
+
+## Screenshots
+
+
+#### 1. IAM Role — `health-event-service-lambda-role`
+
+![IAM Role](Screenshots/IAM-Role.png)
+
+#### 2. IAM Inline Policy JSON
+
+![IAM Role](Screenshots/IAM-inline-policy.png)
+
+IAM Policy JSON
+
+The following custom inline policy was attached to `health-event-service-lambda-role`:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CloudWatchLogs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:*:*:log-group:/aws/lambda/health-event-*"
+    },
+    {
+      "Sid": "EventBridgePutEvents",
+      "Effect": "Allow",
+      "Action": [
+        "events:PutEvents"
+      ],
+      "Resource": "arn:aws:events:*:*:event-bus/default"
+    }
+  ]
+}
+```
+
+**Why this policy follows Least Privilege:**
+- No `*` wildcard on actions — only specific actions are allowed
+- No `AdministratorAccess` — only what is strictly needed
+- CloudWatch access is scoped to only this application's log groups
+- EventBridge access is limited to the default event bus only
+- No access to S3, DynamoDB, EC2, or any other service
+
+---
+
+#### 3. Lambda #1 — `health-event-function`
+
+
+
+![IAM Role](Screenshots/health-event-function.png)
+
+#### 4. Lambda #1 — Environment Variables
+
+![IAM Role](Screenshots/health-event-function-variables.png)
+
+
+#### 5. Lambda #2 — `heartbeat-function` (Code tab)
+
+![IAM Role](Screenshots/heartbeat-function.png)
+
+#### 6. API Gateway — Resources tree (/health and /event)
+
+
+![IAM Role](Screenshots/API-Gateway-Resources-event.png)
+
+![IAM Role](Screenshots/API-Gateway-Resources-health.png)
+
+
+#### 7. API Gateway — Deployed stage URL
+
+![IAM Role](Screenshots/API-Gateway-Resources-event-stages.png)
+
+![IAM Role](Screenshots/API-Gateway-Resources-health-stages.png)
+
+#### API Endpoints
+
+#### Base URL
+```
+https://k32bf9uyg4.execute-api.us-east-1.amazonaws.com/dev
+```
+
+---
+
+#### GET /health
+
+Returns the current health status of the application.
+
+**Request:**
+```
+GET /health
+```
+
+**Success Response (200):**
+```json
+{
+  "application_name": "Health Event Service",
+  "student_name": "Marieth Perez",
+  "student_id": "9016702",
+  "environment": "dev",
+  "lambda_memory_mb": "128",
+  "timestamp": "2024-01-15T10:30:00.000000+00:00"
+}
+```
+
+---
+
+#### POST /event
+
+Accepts and validates an event payload.
+
+**Request:**
+```
+POST /event
+Content-Type: application/json
+
+{
+  "event_type": "user_login",
+  "message": "User successfully logged in"
+}
+```
+
+**Required Fields:** `event_type`, `message`
+
+**Success Response (200):**
+```json
+{
+  "message": "Event received successfully",
+  "timestamp": "2024-01-15T10:30:00.000000+00:00"
+}
+```
+
+**Validation Error Response (400):**
+```json
+{
+  "error": "Missing required fields",
+  "missing_fields": ["message"],
+  "required": ["event_type", "message"]
+}
+```
+
+---
+
+#### 8. EventBridge — Scheduled rule active
+
+![IAM Role](Screenshots/eventBridge.png)
+
+#### 9. CloudWatch — Log groups
+
+![IAM Role](Screenshots/CloudWatch-Log-groups.png)
+
+#### 10. CloudWatch — health-event-function logs (JSON)
+
+![IAM Role](Screenshots/CloudWatch-health-event-function.png)
+
+![IAM Role](Screenshots/CloudWatch-health-event-function-logs.png)
+
+#### 11. CloudWatch — heartbeat-function logs (JSON)
+
+![IAM Role](Screenshots/CloudWatch-heartbeat-function.png)
+
+![IAM Role](Screenshots/CloudWatch-heartbeat-function-logs.png)
+
+#### 12. Postman — POST /event 200 success
+
+![IAM Role](Screenshots/POST_event_200.png)
+
+#### 13. Postman — POST /event 400 validation error
+
+![IAM Role](Screenshots/POST_event_400.png)
+
+#### 14. Browser — GET /health response
+
+![IAM Role](Screenshots/GET_health_response.png)
+
+#### 15. Amplify — Deployed frontend
+
+https://dev.d386g3tn8kwuz4.amplifyapp.com/
+
+![IAM Role](Screenshots/Deployed_frontend.png)
+
+
+#### 16. Amplify Frontend — Health check result
+
+![IAM Role](Screenshots/Deployed_frontend_check.png)
+
